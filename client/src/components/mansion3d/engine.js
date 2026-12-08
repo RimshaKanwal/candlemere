@@ -241,6 +241,11 @@ export function createMansionEngine(host, labelLayer, board, initial, events) {
     const self=props.players.find(p=>p.id===props.playerId), avatar=avatars.get(props.playerId);
     if(self&&avatar&&!avatar.route.length){const point=playerPoint(board,self,props.players);avatar.group.position.set(point.x,.15,point.z);}
     draftCell=null;manualGoal=null;waitingUntil=0;preview(null);held.clear();events.chooseCell(null);
+    // Stepping into a doorway drops the room-only view so the corridor ahead
+    // is visible. Abandoning that step puts the detective back in the room,
+    // so the room has to be selected again — otherwise walk() is left with a
+    // selection that no longer matches where you stand and stops moving you.
+    if(self?.position.room && selected!==self.position.room)events.inspect(self.position.room);
   }
   function worldDirection() {
     const movement=new THREE.Vector3();
@@ -273,7 +278,14 @@ export function createMansionEngine(host, labelLayer, board, initial, events) {
     const avatar = avatars.get(props.playerId), self = props.players.find(p=>p.id===props.playerId);
     if (view !== 'walk' || !avatar || avatar.route.length || !self || document.querySelector('dialog[open]')) return false;
     if(draftCell||self.position.cell)return walkCorridor(dt,avatar,self);
-    if(selected!==self.position.room)return false;
+    // In character view, standing in a room with nothing drafted, the room is
+    // what should be selected. Anything else means the view fell out of step
+    // (an abandoned step through a doorway, say) and walking would silently
+    // do nothing, so put the room back rather than refusing to move.
+    if(selected!==self.position.room){
+      if(selected===null&&scenery.roomGroups.has(self.position.room))events.inspect(self.position.room);
+      return false;
+    }
     const movement = new THREE.Vector3();
     for (const key of held) { const vector=keyVectors[key]; if(vector) { movement.x+=vector[0]; movement.z+=vector[1]; } }
     if (!movement.lengthSq()) return false;
